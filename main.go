@@ -421,6 +421,7 @@ func (c *controller) generateSecrets() []*v1.Secret {
 		logrus.Infof("------------------ [%s] ------------------\n", secretGenerator.SecretName)
 
 		var newTokens []AuthToken
+		gotTokens := false
 		tries := 0
 		for {
 			tries++
@@ -442,8 +443,16 @@ func (c *controller) generateSecrets() []*v1.Secret {
 			} else {
 				logrus.Infof("Successfully got secret for provider %s after trying %d time(s)", secretGenerator.SecretName, tries)
 				newTokens = tokens
+				gotTokens = true
 				break
 			}
+		}
+
+		if !gotTokens {
+			// Keep the secret from the last refresh. One without credentials would take them
+			// away from pods whose images are already on the node, e.g. offline.
+			logrus.Warnf("Keeping the existing secret %s until the next refresh cycle", secretGenerator.SecretName)
+			continue
 		}
 
 		newSecret, err := generateSecretObj(newTokens, secretGenerator.IsJSONCfg, secretGenerator.SecretName)

@@ -703,6 +703,39 @@ func TestPassingGcrPassingEcrStillSucceeds(t *testing.T) {
 	process(t, c)
 }
 
+// Without a new token (offline, ECR unreachable) the secret from the last refresh must stay:
+// an empty one leaves pods without credentials for images that are already on the node.
+func TestFailingEcrKeepsExistingSecret(t *testing.T) {
+	enableShortRetries()
+
+	awsAccountIDs = []string{""}
+	c := newFakeController()
+	process(t, c)
+
+	c.ecrClient = newFakeFailingEcrClient()
+	process(t, c)
+
+	for _, ns := range []string{"namespace1", "namespace2"} {
+		secret, err := c.k8sutil.GetSecret(ns, *argAWSSecretName)
+		assert.Nil(t, err)
+		assertDockerJSONContains(t, "fakeEndpoint", "fakeToken", secret)
+	}
+}
+
+func TestFailingEcrCreatesNoEmptySecret(t *testing.T) {
+	enableShortRetries()
+
+	awsAccountIDs = []string{""}
+	c := newFakeController()
+	c.ecrClient = newFakeFailingEcrClient()
+	process(t, c)
+
+	for _, ns := range []string{"namespace1", "namespace2"} {
+		_, err := c.k8sutil.GetSecret(ns, *argAWSSecretName)
+		assert.NotNil(t, err)
+	}
+}
+
 func TestControllerGenerateSecretsSimpleRetryOnError(t *testing.T) {
 	// enable log output for this test
 	log.SetOutput(os.Stdout)
